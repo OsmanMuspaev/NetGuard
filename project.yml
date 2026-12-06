@@ -1,0 +1,120 @@
+name: NetGuard
+options:
+  bundleIdPrefix: com.netguard.macos
+  deploymentTarget:
+    macOS: "15.0"
+  xcodeVersion: "16.0"
+
+configs:
+  Debug: debug
+  Release: release
+
+configFiles:
+  Debug: Configs/Base.xcconfig
+  Release: Configs/Base.xcconfig
+
+packages:
+  NetGuardKit:
+    path: Packages/NetGuardKit
+
+targets:
+  NetGuardApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Apps/NetGuardApp
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.netguard.macos.app
+        INFOPLIST_FILE: Apps/NetGuardApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Apps/NetGuardApp/NetGuardApp.entitlements
+        COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - package: NetGuardKit
+        product: NetGuardCore
+      - package: NetGuardKit
+        product: InterfaceManager
+      - package: NetGuardKit
+        product: ProcessIdentity
+      - package: NetGuardKit
+        product: VPNDiscovery
+      - package: NetGuardKit
+        product: PolicyEngine
+      - package: NetGuardKit
+        product: SecureStorage
+      - package: NetGuardKit
+        product: ProxyEngine
+      - package: NetGuardKit
+        product: DNSProtection
+      - package: NetGuardKit
+        product: RouteEngine
+      - package: NetGuardKit
+        product: BrowserIsolation
+      - package: NetGuardKit
+        product: Diagnostics
+      - target: NetGuardExtension
+        embed: true
+        codeSign: false
+        copy:
+          destination: productsDirectory
+          subpath: "$(CONTENTS_FOLDER_PATH)/Library/SystemExtensions"
+      - target: NetGuardAgent
+        embed: true
+        codeSign: false
+        copy:
+          destination: productsDirectory
+          subpath: "$(CONTENTS_FOLDER_PATH)/Library/LoginItems"
+
+  NetGuardExtension:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: Extensions/NetGuardExtension
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    settings:
+      base:
+        SDKROOT: macosx
+        SUPPORTED_PLATFORMS: macosx
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.netguard.macos.extension
+        INFOPLIST_FILE: Extensions/NetGuardExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/NetGuardExtension/NetGuardExtension.entitlements
+        WRAPPER_EXTENSION: systemextension
+    dependencies:
+      - package: NetGuardKit
+        product: NetGuardCore
+      - package: NetGuardKit
+        product: InterfaceManager
+      - package: NetGuardKit
+        product: ProcessIdentity
+      - package: NetGuardKit
+        product: VPNDiscovery
+      - package: NetGuardKit
+        product: PolicyEngine
+      - package: NetGuardKit
+        product: SecureStorage
+      - package: NetGuardKit
+        product: ProxyEngine
+      - package: NetGuardKit
+        product: DNSProtection
+      - package: NetGuardKit
+        product: RouteEngine
+
+  NetGuardAgent:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Services/NetGuardAgent
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.netguard.macos.agent
+    dependencies:
+      - package: NetGuardKit
+        product: NetGuardCore
+      - package: NetGuardKit
+        product: RouteEngine
