@@ -26,12 +26,15 @@ targets:
         excludes:
           - "Info.plist"
           - "*.entitlements"
+      - path: Resources/Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.netguard.macos.app
         INFOPLIST_FILE: Apps/NetGuardApp/Info.plist
         CODE_SIGN_ENTITLEMENTS: Apps/NetGuardApp/NetGuardApp.entitlements
         COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
       - package: NetGuardKit
         product: NetGuardCore

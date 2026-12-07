@@ -3,9 +3,13 @@ import NetGuardCore
 
 public struct MainWindowView: View {
     @Bindable var state: NetGuardAppState
+    @State private var refreshTrigger = 0
 
     public var body: some View {
         let l10n = state.l10n
+        let activeVPNCount = state.vpnProviders.filter(\.isUsableForProtectedTraffic).count
+        let blockedCount = state.connections.filter { $0.state == .blocked }.count
+
         NavigationSplitView {
             List(selection: $state.selectedSection) {
                 NavigationLink(value: SidebarSection.overview) {
@@ -15,9 +19,11 @@ public struct MainWindowView: View {
                 Section(l10n.t("Protection", ru: "Защита")) {
                     NavigationLink(value: SidebarSection.applications) {
                         Label(l10n.t("Applications", ru: "Приложения"), systemImage: "app.badge.checkmark")
+                            .badge(state.configuration.applicationRules.count)
                     }
                     NavigationLink(value: SidebarSection.browserProfiles) {
                         Label(l10n.t("Browser Profiles", ru: "Профили браузеров"), systemImage: "globe")
+                            .badge(state.configuration.browserProfiles.count)
                     }
                     NavigationLink(value: SidebarSection.domainRules) {
                         Label(l10n.t("Domain Rules", ru: "Правила доменов"), systemImage: "network.badge.shield.half.filled")
@@ -27,12 +33,14 @@ public struct MainWindowView: View {
                 Section(l10n.t("Network", ru: "Сеть")) {
                     NavigationLink(value: SidebarSection.vpnProviders) {
                         Label(l10n.t("VPN Providers", ru: "VPN-провайдеры"), systemImage: "lock.shield")
+                            .badge(activeVPNCount)
                     }
                     NavigationLink(value: SidebarSection.interfaces) {
                         Label(l10n.t("Interfaces", ru: "Интерфейсы"), systemImage: "cable.connector")
                     }
                     NavigationLink(value: SidebarSection.proxies) {
                         Label(l10n.t("Proxies", ru: "Прокси"), systemImage: "arrow.triangle.branch")
+                            .badge(state.configuration.proxies.count)
                     }
                     NavigationLink(value: SidebarSection.dns) {
                         Label("DNS", systemImage: "server.rack")
@@ -42,6 +50,7 @@ public struct MainWindowView: View {
                 Section(l10n.t("Monitoring", ru: "Мониторинг")) {
                     NavigationLink(value: SidebarSection.connections) {
                         Label(l10n.t("Connections", ru: "Соединения"), systemImage: "list.bullet.rectangle")
+                            .badge(blockedCount)
                     }
                     NavigationLink(value: SidebarSection.securityEvents) {
                         Label(l10n.t("Security Events", ru: "События безопасности"), systemImage: "exclamationmark.bubble")
@@ -58,23 +67,27 @@ public struct MainWindowView: View {
                 }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 230, max: 270)
         } detail: {
             VStack(spacing: 0) {
                 if let banner = state.statusBannerError {
-                    HStack {
+                    HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
                         Text(banner)
                             .font(.callout)
                         Spacer()
                         Button(l10n.t("Dismiss", ru: "Скрыть")) {
-                            state.statusBannerError = nil
+                            withAnimation(.snappy(duration: 0.2)) {
+                                state.statusBannerError = nil
+                            }
                         }
                         .buttonStyle(.borderless)
                     }
-                    .padding(10)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                     .background(.red.opacity(0.12))
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
                 Group {
@@ -105,12 +118,26 @@ public struct MainWindowView: View {
                         SettingsView(state: state)
                     }
                 }
+                .id(state.selectedSection ?? .overview)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.16), value: state.selectedSection)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .animation(.snappy(duration: 0.25), value: state.statusBannerError != nil)
         }
         .preferredColorScheme(state.preferredColorScheme)
         .toolbar {
-            ToolbarItem(placement: .automatic) {
+            ToolbarItemGroup(placement: .automatic) {
+                Button {
+                    refreshTrigger += 1
+                    Task { await state.refreshSnapshot() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .symbolEffect(.rotate, value: refreshTrigger)
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .help(l10n.t("Refresh network state (⌘R)", ru: "Обновить состояние сети (⌘R)"))
+
                 Menu {
                     Button("English") {
                         var cfg = state.configuration
@@ -146,6 +173,7 @@ public struct MainWindowView: View {
 
 public struct OverviewView: View {
     @Bindable var state: NetGuardAppState
+    @State private var refreshBounce = 0
 
     public var body: some View {
         let l10n = state.l10n
@@ -156,19 +184,30 @@ public struct OverviewView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // Header Status Row
-                HStack(alignment: .center, spacing: 14) {
-                    Image(systemName: state.protectionStatus.symbolName)
-                        .font(.system(size: 36))
-                        .foregroundStyle(state.protectionStatus.color)
+                // Hero Status Banner
+                HStack(alignment: .center, spacing: 16) {
+                    ProtectionShieldBadge(status: state.protectionStatus)
+
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(state.protectionStatus.localizedTitle(l10n))
-                            .font(.title2.weight(.semibold))
+                        HStack(spacing: 8) {
+                            Text(state.protectionStatus.localizedTitle(l10n))
+                                .font(.title2.weight(.semibold))
+                                .contentTransition(.numericText())
+                            if state.configuration.globalKillSwitchActive {
+                                StatusPill(
+                                    title: l10n.t("Kill Switch ON", ru: "Kill Switch ВКЛ"),
+                                    icon: "hand.raised.fill",
+                                    color: .red
+                                )
+                            }
+                        }
                         Text(state.extensionHealth.statusDetail)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
+
                     Spacer()
+
                     Toggle(isOn: Binding(
                         get: { state.configuration.globalKillSwitchActive },
                         set: { newValue in
@@ -178,59 +217,77 @@ public struct OverviewView: View {
                         }
                     )) {
                         Label(l10n.t("Global Kill Switch", ru: "Глобальный Kill Switch"), systemImage: "hand.raised.fill")
+                            .font(.callout.weight(.medium))
                     }
                     .toggleStyle(.switch)
+                    .tint(.red)
                 }
-                .padding(16)
-                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(18)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(state.protectionStatus.color.opacity(0.28), lineWidth: 1)
+                )
+                .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.protectionStatus)
 
-                // Key Metrics Grid
+                // Interactive Metrics Grid (clicking jumps directly to the relevant section)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 12)], spacing: 12) {
                     MetricTile(
                         title: l10n.t("Protected Apps", ru: "Защищённых приложений"),
                         value: "\(protectedApps)",
                         icon: "app.badge.checkmark",
                         accent: .blue
-                    )
+                    ) { state.selectedSection = .applications }
+
                     MetricTile(
                         title: l10n.t("Verified VPNs", ru: "Подтверждённых VPN"),
                         value: "\(activeVPNs)",
                         icon: "lock.shield",
                         accent: activeVPNs > 0 ? .green : .orange
-                    )
+                    ) { state.selectedSection = .vpnProviders }
+
                     MetricTile(
                         title: l10n.t("Active Connections", ru: "Активных соединений"),
                         value: "\(activeConns)",
                         icon: "arrow.up.arrow.down",
                         accent: .blue
-                    )
+                    ) { state.selectedSection = .connections }
+
                     MetricTile(
                         title: l10n.t("Blocked Connections", ru: "Заблокированных"),
                         value: "\(blockedConns)",
                         icon: "xmark.shield",
                         accent: blockedConns > 0 ? .red : .secondary
-                    )
+                    ) { state.selectedSection = .connections }
+
                     MetricTile(
                         title: l10n.t("Configured Proxies", ru: "Прокси-серверов"),
                         value: "\(state.configuration.proxies.count)",
                         icon: "arrow.triangle.branch",
                         accent: .indigo
-                    )
+                    ) { state.selectedSection = .proxies }
                 }
 
                 // Quick Actions
                 HStack(spacing: 10) {
                     Button {
+                        refreshBounce += 1
                         Task { await state.refreshSnapshot() }
                     } label: {
                         Label(l10n.t("Refresh Network", ru: "Обновить сеть"), systemImage: "arrow.clockwise")
+                            .symbolEffect(.bounce, value: refreshBounce)
                     }
+                    .controlSize(.large)
+
                     Button {
                         state.selectedSection = .diagnostics
                         Task { await state.runDiagnostics() }
                     } label: {
                         Label(l10n.t("Run Diagnostics", ru: "Запустить диагностику"), systemImage: "stethoscope")
                     }
+                    .controlSize(.large)
+                    .keyboardShortcut("d", modifiers: .command)
+
                     if !state.extensionHealth.isFullyOperational {
                         Button {
                             state.extensionCoordinator.activateSystemExtension()
@@ -238,6 +295,7 @@ public struct OverviewView: View {
                             Label(l10n.t("Activate Extension", ru: "Активировать расширение"), systemImage: "puzzlepiece.extension")
                         }
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                     }
                 }
 
@@ -303,7 +361,7 @@ public struct OverviewView: View {
                     }
                 }
             }
-            .padding(20)
+            .padding(22)
         }
         .navigationTitle(l10n.t("Overview", ru: "Обзор"))
     }
@@ -316,9 +374,11 @@ public struct MenuBarContentView: View {
     public var body: some View {
         let l10n = state.l10n
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 10) {
                 Image(systemName: state.protectionStatus.symbolName)
+                    .font(.title3)
                     .foregroundStyle(state.protectionStatus.color)
+                    .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("NetGuard").font(.headline)
                     Text(state.protectionStatus.localizedTitle(l10n))
@@ -326,7 +386,34 @@ public struct MenuBarContentView: View {
                         .foregroundStyle(state.protectionStatus.color)
                 }
                 Spacer()
+                Button {
+                    var cfg = state.configuration
+                    cfg.preferences.language = cfg.preferences.language == .russian ? .english : .russian
+                    Task { await state.persistConfiguration(cfg) }
+                } label: {
+                    Text(state.configuration.preferences.language == .russian ? "RU" : "EN")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(l10n.t("Switch EN/RU", ru: "Переключить EN/RU"))
             }
+
+            Toggle(isOn: Binding(
+                get: { state.configuration.globalKillSwitchActive },
+                set: { newValue in
+                    var cfg = state.configuration
+                    cfg.globalKillSwitchActive = newValue
+                    Task { await state.persistConfiguration(cfg) }
+                }
+            )) {
+                Label(l10n.t("Global Kill Switch", ru: "Глобальный Kill Switch"), systemImage: "hand.raised.fill")
+                    .font(.callout)
+            }
+            .toggleStyle(.switch)
+            .tint(.red)
 
             Divider()
 
@@ -368,31 +455,43 @@ public struct MenuBarContentView: View {
 
             Divider()
 
-            Button(l10n.t("Open Dashboard", ru: "Открыть панель управления")) {
+            Button {
                 openWindow(id: "main-dashboard")
                 NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label(l10n.t("Open Dashboard", ru: "Открыть панель управления"), systemImage: "macwindow")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
 
-            Button(l10n.t("Browser Profiles", ru: "Профили браузеров")) {
+            Button {
                 state.selectedSection = .browserProfiles
                 openWindow(id: "main-dashboard")
                 NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label(l10n.t("Browser Profiles", ru: "Профили браузеров"), systemImage: "globe")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
 
-            Button(l10n.t("Network Diagnostics", ru: "Сетевая диагностика")) {
+            Button {
                 state.selectedSection = .diagnostics
                 openWindow(id: "main-dashboard")
                 NSApp.activate(ignoringOtherApps: true)
                 Task { await state.runDiagnostics() }
+            } label: {
+                Label(l10n.t("Network Diagnostics", ru: "Сетевая диагностика"), systemImage: "stethoscope")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
 
-            Button(l10n.t("Settings", ru: "Настройки")) {
+            Button {
                 state.selectedSection = .settings
                 openWindow(id: "main-dashboard")
                 NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label(l10n.t("Settings", ru: "Настройки"), systemImage: "gearshape")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
 
@@ -408,7 +507,7 @@ public struct MenuBarContentView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
-        .padding(12)
-        .frame(width: 280)
+        .padding(14)
+        .frame(width: 295)
     }
 }
