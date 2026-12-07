@@ -184,7 +184,7 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public var hasCompletedOnboarding: Bool
 
     public init(
-        language: AppLanguage = .system,
+        language: AppLanguage = .english,
         theme: AppTheme = .system,
         launchAtLogin: Bool = false,
         notificationsEnabled: Bool = true,
