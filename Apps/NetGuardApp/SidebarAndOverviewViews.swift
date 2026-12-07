@@ -109,6 +109,35 @@ public struct MainWindowView: View {
             }
         }
         .preferredColorScheme(state.preferredColorScheme)
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Menu {
+                    Button("English") {
+                        var cfg = state.configuration
+                        cfg.preferences.language = .english
+                        Task { await state.persistConfiguration(cfg) }
+                    }
+                    Button("Русский") {
+                        var cfg = state.configuration
+                        cfg.preferences.language = .russian
+                        Task { await state.persistConfiguration(cfg) }
+                    }
+                    Divider()
+                    Button(l10n.t("System Default", ru: "Системный")) {
+                        var cfg = state.configuration
+                        cfg.preferences.language = .system
+                        Task { await state.persistConfiguration(cfg) }
+                    }
+                } label: {
+                    Label(
+                        state.configuration.preferences.language == .russian ? "RU" :
+                            (state.configuration.preferences.language == .english ? "EN" : l10n.t("EN", ru: "RU")),
+                        systemImage: "globe"
+                    )
+                }
+                .help(l10n.t("Switch interface language (English / Russian)", ru: "Переключить язык интерфейса (English / Русский)"))
+            }
+        }
         .sheet(isPresented: $state.showOnboarding) {
             OnboardingView(state: state)
         }

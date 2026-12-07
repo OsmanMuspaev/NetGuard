@@ -205,7 +205,7 @@ public struct SettingsView: View {
                         Task { await state.persistConfiguration(cfg) }
                     }
                 )) {
-                    Text("System").tag(AppLanguage.system)
+                    Text(l10n.t("System", ru: "Системный")).tag(AppLanguage.system)
                     Text("English").tag(AppLanguage.english)
                     Text("Русский").tag(AppLanguage.russian)
                 }
@@ -218,9 +218,9 @@ public struct SettingsView: View {
                         Task { await state.persistConfiguration(cfg) }
                     }
                 )) {
-                    Text("System").tag(AppTheme.system)
-                    Text("Light").tag(AppTheme.light)
-                    Text("Dark").tag(AppTheme.dark)
+                    Text(l10n.t("System", ru: "Системная")).tag(AppTheme.system)
+                    Text(l10n.t("Light", ru: "Светлая")).tag(AppTheme.light)
+                    Text(l10n.t("Dark", ru: "Тёмная")).tag(AppTheme.dark)
                 }
             }
 
@@ -233,9 +233,9 @@ public struct SettingsView: View {
                         Task { await state.persistConfiguration(cfg) }
                     }
                 )) {
-                    Text("Direct").tag(RoutingPolicy.direct)
-                    Text("Any Trusted VPN").tag(RoutingPolicy.anyTrustedVPN)
-                    Text("Block").tag(RoutingPolicy.block)
+                    Text(l10n.t("Direct", ru: "Напрямую (Direct)")).tag(RoutingPolicy.direct)
+                    Text(l10n.t("Any Trusted VPN", ru: "Любой доверенный VPN")).tag(RoutingPolicy.anyTrustedVPN)
+                    Text(l10n.t("Block", ru: "Блокировать")).tag(RoutingPolicy.block)
                 }
 
                 Toggle(l10n.t("Launch at Login", ru: "Запускать при входе"), isOn: Binding(
