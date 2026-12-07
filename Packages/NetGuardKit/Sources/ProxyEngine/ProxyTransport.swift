@@ -212,8 +212,17 @@ public actor ProxyEngine {
         }
         try socket.writeAll(requestData)
 
-        let responseData = try socket.readAvailable(maxBytes: 4096)
-        guard let responseStr = String(data: responseData, encoding: .utf8),
+        // Read HTTP response headers strictly up to CRLFCRLF so tunneled payload bytes are never consumed.
+        var responseBytes = Data()
+        let terminator = Data([0x0D, 0x0A, 0x0D, 0x0A])
+        while responseBytes.count < 16_384 {
+            let byte = try socket.readExact(1)
+            responseBytes.append(byte)
+            if responseBytes.count >= 4 && responseBytes.suffix(4) == terminator {
+                break
+            }
+        }
+        guard let responseStr = String(data: responseBytes, encoding: .utf8),
               let firstLine = responseStr.components(separatedBy: "\r\n").first else {
             throw NetGuardError.proxyProtocolError("Empty HTTP CONNECT response")
         }
