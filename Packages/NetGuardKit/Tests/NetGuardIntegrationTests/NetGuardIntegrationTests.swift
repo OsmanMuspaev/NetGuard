@@ -49,7 +49,8 @@ struct NetGuardIntegrationTests {
         await engine.handleInterfaceEvent(.removed(interfaceName: "utun4", previousEpoch: utun.epoch))
 
         let events = await engine.events()
-        #expect(events.contains(where: { $0.kind == .vpnDisconnected && $0.relatedInterface == "utun4" }))
+        let hasDisconnect = events.contains { $0.kind == .vpnDisconnected && $0.relatedInterface == "utun4" }
+        #expect(hasDisconnect)
     }
 
     @Test("DiagnosticsEngine produces sanitized JSON report with zero secret leakage")
